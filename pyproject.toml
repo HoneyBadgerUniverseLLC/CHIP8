@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cosmac-vip"
-version = "1.0.0"
+version = "1.0.1"
 description = "A COSMAC VIP emulator with a complete CHIP-8 system: the CDP1802, the 1977 interpreter as firmware, an assembler, a library and a desktop application"
 readme = "README.md"
 requires-python = ">=3.10"
