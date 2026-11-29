@@ -1,8 +1,12 @@
 CHIP-8
 ======
 
-This program is derived from the CHIP-8 machine in Time Warp Studio
-(https://github.com/James-HoneyBadger/Time_Warp_Studio), which is MIT licensed.
+This program is derived from the CHIP-8 machine in Time Warp Universe
+(https://github.com/James-HoneyBadger/Time_Warp_Universe), now Time Warp
+Studio. This repository is MIT-licensed. The Time Warp source files this port
+derives from carried `SPDX-License-Identifier: MIT` at the time of the port;
+Time Warp Universe's repository licence is AGPL-3.0, standardised on
+AGPL-3.0-only at 32.0.0.
 
 Where the behaviour, the constants and the words came from:
 
