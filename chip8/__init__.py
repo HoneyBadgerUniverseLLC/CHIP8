@@ -41,7 +41,7 @@ from .constants import (
 from .emulator import Chip8Emulator, Chip8Snapshot, FrameClock
 from .machine import Chip8Error, Chip8Machine, Chip8State
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 #: The VIP is imported on first use: importing it assembles its firmware, which
 #: nobody who only wants the native machine should pay for.
