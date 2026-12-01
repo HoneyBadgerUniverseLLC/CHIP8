@@ -2,6 +2,8 @@
 
 # COSMAC VIP
 
+*Honey Badger Universe LLC*
+
 *A COSMAC VIP emulator with a complete CHIP-8 system: the CDP1802 and the 1977
 interpreter as firmware, a linker, a standard library, twenty-three programs,
 and a desktop application — all in Python.*
