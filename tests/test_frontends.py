@@ -583,3 +583,28 @@ class CommandLineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowsConsoleInputTests(unittest.TestCase):
+    def test_extended_keys_do_not_press_keypad(self):
+        from chip8.frontend_terminal import read_windows_keys
+        from collections import deque
+
+        class Console:
+            keys = deque(["1", "\xe0", "H", "\x00", ";", "q", "\x1b"])
+            def kbhit(self):
+                return bool(self.keys)
+            def getwch(self):
+                return self.keys.popleft()
+
+        self.assertEqual(read_windows_keys(Console(), 0), ["1", "q", "\x1b"])
+        self.assertEqual(read_windows_keys(Console(), 0), [])
+
+    def test_control_c_interrupts(self):
+        from chip8.frontend_terminal import read_windows_keys
+        from unittest.mock import Mock
+        console = Mock()
+        console.kbhit.return_value = True
+        console.getwch.return_value = "\x03"
+        with self.assertRaises(KeyboardInterrupt):
+            read_windows_keys(console, 0)

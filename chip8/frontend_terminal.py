@@ -17,10 +17,13 @@ import os
 import select
 import shutil
 import sys
-import termios
 import time
-import tty
-from dataclasses import dataclass
+if os.name == "nt":
+    import msvcrt
+else:
+    import termios
+    import tty
+
 
 from .constants import FRAMES_PER_SECOND
 from .emulator import Chip8Emulator, Chip8Snapshot, FrameClock, SourceWatcher
@@ -85,31 +88,91 @@ def interpret_input(data: bytes, more_waiting: bool) -> list[str]:
     return list(data.decode("utf-8", "ignore"))
 
 
+def read_windows_keys(console, timeout: float) -> list[str]:
+    """Poll a Windows console without select(), which only accepts sockets there."""
+    deadline = time.monotonic() + max(0.0, timeout)
+    while not console.kbhit():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return []
+        time.sleep(min(0.005, remaining))
+    keys = []
+    for _ in range(64):
+        if not console.kbhit():
+            break
+        key = console.getwch()
+        if key in ("\x00", "\xe0"):
+            console.getwch()  # extended key scan code, not a keypad character
+        elif key == "\x03":
+            raise KeyboardInterrupt
+        else:
+            keys.append(key)
+    return keys
+
+
+class WindowsConsoleMode:
+    """Enable VT output on a real Windows console, then restore its mode."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.kernel.GetStdHandle.argtypes = [wintypes.DWORD]
+        self.kernel.GetStdHandle.restype = wintypes.HANDLE
+        self.kernel.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        self.kernel.SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        self.handle = self.kernel.GetStdHandle(-11 & 0xffffffff)
+        mode = wintypes.DWORD()
+        if not self.kernel.GetConsoleMode(self.handle, ctypes.byref(mode)):
+            raise OSError("Windows terminal requires a console with VT support")
+        self.original = mode.value
+        if not self.kernel.SetConsoleMode(self.handle, mode.value | 0x0004):
+            raise OSError("Could not enable Windows virtual terminal output")
+
+    def restore(self):
+        self.kernel.SetConsoleMode(self.handle, self.original)
+
+
 class TerminalSession:
     """Raw input and an alternate screen, restored however the loop ends."""
 
     def __init__(self) -> None:
         self._attributes = None
         self._active = False
+        self._windows_mode = None
 
     def __enter__(self) -> "TerminalSession":
-        if sys.stdin.isatty():
+        if os.name == "nt":
+            self._windows_mode = WindowsConsoleMode()
+        elif sys.stdin.isatty():
             self._attributes = termios.tcgetattr(sys.stdin.fileno())
             tty.setcbreak(sys.stdin.fileno())
-        # The alternate screen keeps the user's scrollback where they left it.
-        sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[2J")
-        sys.stdout.flush()
+        try:
+            sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[2J")
+            sys.stdout.flush()
+        except BaseException:
+            self._restore()
+            raise
         self._active = True
         return self
 
     def __exit__(self, *_: object) -> None:
         if not self._active:
             return
-        sys.stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l")
-        sys.stdout.flush()
-        if self._attributes is not None:
-            termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, self._attributes)
-        self._active = False
+        try:
+            sys.stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l")
+            sys.stdout.flush()
+        finally:
+            self._restore()
+
+    def _restore(self):
+        try:
+            if self._windows_mode is not None:
+                self._windows_mode.restore()
+            elif self._attributes is not None:
+                termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, self._attributes)
+        finally:
+            self._active = False
 
     def read(self, timeout: float) -> list[str]:
         """Characters typed within *timeout* seconds; arrow keys are ignored."""
@@ -117,6 +180,8 @@ class TerminalSession:
         if not sys.stdin.isatty():
             time.sleep(max(0.0, timeout))
             return []
+        if os.name == "nt":
+            return read_windows_keys(msvcrt, timeout)
         ready, _, _ = select.select([sys.stdin], [], [], max(0.0, timeout))
         if not ready:
             return []
@@ -321,6 +386,9 @@ class TerminalFrontend:
                         self.draw()
         except KeyboardInterrupt:
             pass
+        except OSError as exc:
+            print(f"chip8: {exc}; try --frontend web", file=sys.stderr)
+            return 1
         finally:
             # Whatever ended the loop, the machine must not be left believing a
             # key is held.
