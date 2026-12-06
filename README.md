@@ -433,3 +433,5 @@ and on generated ones.
 ## Provenance and licence
 
 MIT. See [NOTICE](NOTICE) for licensing and file-level provenance information.
+
+Part of the [Honey Badger Universe workshop](https://github.com/James-HoneyBadger/James-HoneyBadger#philosophy--open-source-commitment). Built for curiosity; shared for anyone interested.
