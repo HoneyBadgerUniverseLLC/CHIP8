@@ -294,6 +294,8 @@ class WebFrontend:
         screen_view: str = "chip8",
         watch: str | None = None,
     ) -> None:
+        if host != "127.0.0.1":
+            raise ValueError("web frontend supports IPv4 loopback only")
         self.emulator = emulator
         self.platform = platform
         self.screen_view = screen_view
@@ -306,13 +308,16 @@ class WebFrontend:
         self._serving = False
         self._server = ThreadingHTTPServer((host, port), self._handler())
         self._server.daemon_threads = True
-        self.url = f"http://{host}:{self._server.server_address[1]}/"
+        self._authority = f"{host}:{self._server.server_address[1]}"
+        self.url = f"http://{self._authority}/"
 
     # -- the page's protocol ----------------------------------------------
     def _handler(self):
         frontend = self
 
         class Handler(BaseHTTPRequestHandler):
+            timeout = 5.0
+
             def do_GET(self) -> None:  # noqa: N802 - the base class's spelling
                 frontend._get(self)
 
@@ -324,7 +329,19 @@ class WebFrontend:
 
         return Handler
 
+    def _local_request(self, handler: BaseHTTPRequestHandler) -> bool:
+        # Reject DNS rebinding and cross-origin browser requests. Non-browser
+        # local clients may omit Origin; JSON requests cannot be simple forms.
+        if (handler.headers.get_all("Host") != [self._authority]
+                or handler.headers.get("Origin") not in (None, self.url.rstrip("/"))
+                or handler.headers.get("Sec-Fetch-Site") == "cross-site"):
+            self._send_json(handler, 403, {"ok": False, "error": "local requests only"})
+            return False
+        return True
+
     def _get(self, handler: BaseHTTPRequestHandler) -> None:
+        if not self._local_request(handler):
+            return
         path = handler.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
             self._send(handler, 200, _PAGE.encode("utf-8"), "text/html; charset=utf-8")
@@ -334,17 +351,36 @@ class WebFrontend:
             self._send_json(handler, 404, {"ok": False, "error": "not found"})
 
     def _post(self, handler: BaseHTTPRequestHandler) -> None:
+        if not self._local_request(handler):
+            return
+        if handler.headers.get_content_type() != "application/json":
+            self._send_json(handler, 415, {"ok": False, "error": "JSON required"})
+            return
         try:
-            length = int(handler.headers.get("Content-Length", 0) or 0)
-            body = json.loads(handler.rfile.read(length) or b"{}")
-        except (ValueError, json.JSONDecodeError):
+            lengths = handler.headers.get_all("Content-Length", [])
+            if len(lengths) != 1 or handler.headers.get("Transfer-Encoding"):
+                raise ValueError("one content length required")
+            length = int(lengths[0])
+            if not 0 < length <= 4096:
+                self._send_json(handler, 413, {"ok": False, "error": "invalid body size"})
+                return
+            raw = handler.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("incomplete body")
+            body = json.loads(raw)
+            if not isinstance(body, dict):
+                raise ValueError("JSON object required")
+        except (ValueError, UnicodeError, RecursionError, OSError):
             self._send_json(handler, 400, {"ok": False, "error": "bad request"})
             return
         path = handler.path.split("?", 1)[0]
         try:
             if path == "/key":
                 with self._lock:
-                    self.emulator.set_key(int(body["key"]), bool(body["down"]))
+                    key, down = body["key"], body["down"]
+                    if type(key) is not int or not 0 <= key < 16 or type(down) is not bool:
+                        raise ValueError("invalid keypad input")
+                    self.emulator.set_key(key, down)
             elif path == "/release":
                 with self._lock:
                     self.emulator.release_all_keys()
@@ -451,6 +487,9 @@ class WebFrontend:
         handler.send_header("Content-Type", content_type)
         handler.send_header("Content-Length", str(len(body)))
         handler.send_header("Cache-Control", "no-store")
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("X-Frame-Options", "DENY")
+        handler.send_header("Referrer-Policy", "no-referrer")
         handler.end_headers()
         handler.wfile.write(body)
 

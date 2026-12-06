@@ -43,7 +43,13 @@ cosmac-vip = "chip8.cli:main"
 chip8-vip = "chip8.gui:main"
 
 [tool.setuptools]
-packages = ["chip8"]
+packages = ["chip8", "chip8.roms", "chip8.examples"]
+
+[tool.setuptools.package-dir]
+"chip8.roms" = "roms"
+"chip8.examples" = "examples"
 
 [tool.setuptools.package-data]
 chip8 = ["data/*", "lib/*.inc"]
+"chip8.roms" = ["*.ch8"]
+"chip8.examples" = ["*.ch8"]

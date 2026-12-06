@@ -452,6 +452,32 @@ class WebFrontendTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("VIP platform", payload["error"])
 
+    def test_web_is_loopback_only(self):
+        with self.assertRaises(ValueError):
+            WebFrontend(self.build(), host="0.0.0.0", open_browser=False)
+
+    def test_rejects_cross_origin_and_invalid_requests(self):
+        frontend, _ = self.start()
+        def request(body, headers):
+            req = urllib.request.Request(frontend.url + "key", data=body, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=3) as response:
+                    return response.status
+            except urllib.error.HTTPError as failure:
+                return failure.code
+        valid = b'{"key":5,"down":true}'
+        json_type = {"Content-Type": "application/json"}
+        self.assertEqual(request(valid, {**json_type, "Host": "other.example"}), 403)
+        self.assertEqual(request(valid, {**json_type, "Origin": "https://other.example"}), 403)
+        self.assertEqual(request(valid, {"Content-Type": "text/plain"}), 415)
+        self.assertEqual(request(b" " * 4097, json_type), 413)
+        self.assertEqual(request(b"[]", json_type), 400)
+        self.assertEqual(request(b'{"key":5,"down":"false"}', json_type), 400)
+        self.assertEqual(request(b'{"key":99,"down":true}', json_type), 400)
+        self.assertFalse(frontend.emulator.keys & (1 << 5))
+        self.assertEqual(request(valid, {**json_type, "Origin": frontend.url.rstrip("/")}), 200)
+        self.assertTrue(frontend.emulator.keys & (1 << 5))
+
     def test_quit_stops_the_process(self):
         frontend, thread = self.start()
         status, _ = self.post(frontend, "action", {"action": "quit"})

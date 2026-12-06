@@ -48,7 +48,11 @@ def search_dirs(root: str | Path | None = None) -> list[Path]:
     """The directories a program may be found in, existing ones only."""
 
     base = Path(root) if root is not None else Path(__file__).resolve().parents[1]
-    return [base / name for name in PROGRAM_DIRS if (base / name).is_dir()]
+    dirs = [base / name for name in PROGRAM_DIRS if (base / name).is_dir()]
+    if root is None and not dirs:
+        base = Path(__file__).resolve().parent
+        dirs = [base / name for name in PROGRAM_DIRS if (base / name).is_dir()]
+    return dirs
 
 
 def describe(path: str | Path) -> Entry:
