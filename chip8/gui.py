@@ -32,7 +32,7 @@ from .vip import VipEmulator
 __all__ = ["hex_value", "main"]
 
 APP_ID = "org.chip8.Vip"
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 
 
 def hex_value(text: str, maximum: int) -> int | None:

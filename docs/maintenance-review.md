@@ -28,3 +28,11 @@ historical ROM. See the provenance notices and VIP technical reference.
   exchange. No emulator duplication, automatic execution or network exposure.
 
 This is an ongoing review, not a certification or an announced release.
+
+## Cross-platform qualification
+
+The Windows console backend now uses msvcrt input and restores the original
+console mode after enabling VT output. Linux, macOS and Windows Python 3.10
+and 3.13 CI passed at f87fadf; installed-wheel checks passed. Local suite: 378
+tests, one skipped. Native interactive Windows console behavior still needs
+a manual smoke test; no such test is claimed.

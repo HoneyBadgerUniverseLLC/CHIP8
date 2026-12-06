@@ -580,7 +580,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--version", action="version", version="cosmac-vip 1.0.1"
+        "--version", action="version", version="cosmac-vip 1.0.2"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
